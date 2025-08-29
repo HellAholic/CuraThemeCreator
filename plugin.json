@@ -1,0 +1,16 @@
+{
+    "author": {
+        "author_id": "HellAholic",
+        "display_name": "HellAholic",
+        "email": null,
+        "website": "https://github.com/HellAholic"
+    },
+    "description": "Create Custom Themes for Ultimaker Cura by modifying the Fonts, User Interface sizes, and colors.",
+    "display_name": "Theme Creator",
+    "package_id": "ThemeCreator",
+    "package_type": "plugin",
+    "package_version": "1.2.0",
+    "sdk_version": 8,
+    "sdk_version_semver": "8.9.0",
+    "website": "https://github.com/HellAholic/CuraThemeCreator"
+}
