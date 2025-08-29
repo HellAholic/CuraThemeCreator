@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
                              QLabel, QPushButton, QLineEdit, QDoubleSpinBox,
                              QGroupBox, QGridLayout, QScrollArea, QWidget, QFrame,
                              QColorDialog, QFontComboBox, QMessageBox, QFileDialog,
-                             QComboBox, QCheckBox, QProgressBar, QSlider)
+                             QComboBox, QCheckBox, QProgressBar, QSlider, QSizePolicy)
 from PyQt6.QtCore import pyqtSignal, QTimer, Qt
 from PyQt6.QtGui import QColor, QFont
 
@@ -166,12 +166,14 @@ class FontPreviewWidget(QFrame):
             # Font type label
             type_label = QLabel(f"{display_name}:")
             type_label.setFixedWidth(100)
-            type_label.setStyleSheet("font-weight: bold; color: #6c757d; font-size: 11px;")
+            type_label.setStyleSheet(PluginConstants.get_style('font_preview_type_label'))
             container_layout.addWidget(type_label)
             
             # Preview label
             preview_label = QLabel(sample_text)
-            preview_label.setStyleSheet("color: #212529; font-size: 12px;")
+            preview_label.setStyleSheet(PluginConstants.get_style('font_preview_text_label'))
+            preview_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+            preview_label.setWordWrap(True)
             self.preview_labels[font_key] = preview_label
             container_layout.addWidget(preview_label)
             
@@ -186,9 +188,13 @@ class FontPreviewWidget(QFrame):
             label = self.preview_labels[font_key]
             font = QFont(family)
             
-            # Convert relative size to actual pixel size (approximate)
-            pixel_size = int(size * 14)  # Base size approximation
-            font.setPixelSize(pixel_size)
+            # Convert relative size to actual point size
+            # Based on Cura's actual base font size (approximately 10-11 points)
+            base_point_size = 10.5  # More accurate base size matching Cura's rendering
+            point_size = base_point_size * size
+            point_size = max(point_size, 7.0)  # Minimum readable size
+            
+            font.setPointSizeF(point_size)
             font.setWeight(QFont.Weight(weight))
             font.setItalic(italic)
             
@@ -203,7 +209,7 @@ class ThemeCreatorDialog(QDialog):
         
         self.setWindowTitle("Cura Theme Creator")
         self.setModal(True)
-        self.resize(800, 650)  # Increased height for better preview section
+        self.resize(800, 650)
         
         # Apply main dialog styling
         self.setStyleSheet(PluginConstants.get_style('main_dialog'))
@@ -364,89 +370,154 @@ class ThemeCreatorDialog(QDialog):
     def _createFontsTabAsync(self):
         """Create the fonts configuration tab asynchronously."""
         self.fonts_widget = QWidget()
-        layout = QHBoxLayout(self.fonts_widget)
+        layout = QVBoxLayout(self.fonts_widget)
         
-        # Left side - font controls
-        controls_scroll = QScrollArea()
-        controls_widget = QWidget()
-        controls_layout = QVBoxLayout(controls_widget)
+        # Main scroll area for all fonts
+        scroll_area = QScrollArea()
+        scroll_widget = QWidget()
+        scroll_layout = QVBoxLayout(scroll_widget)
         
         self.font_controls = {}
+        self.font_preview_labels = {}  # Store individual preview labels for each font
         
         # Get font categories from configuration
         font_categories = self.config_loader.get_font_categories()
         
         for category_name, font_items in font_categories:
-            group = QGroupBox(category_name)
-            group.setStyleSheet(PluginConstants.get_style('group_box'))
-            group_layout = QGridLayout(group)
+            # Category header
+            category_header = QLabel(category_name)
+            category_header.setStyleSheet(PluginConstants.get_style('category_header'))
+            scroll_layout.addWidget(category_header)
             
-            for i, font_item in enumerate(font_items):
+            for font_item in font_items:
                 font_key = font_item["key"]
                 font_label = font_item.get("label", font_key)
                 font_description = font_item.get("description", "")
                 
-                family_label = QLabel(f"{font_label} Family:")
-                if font_description:
-                    family_label.setToolTip(font_description)
-                group_layout.addWidget(family_label, i*4, 0)
+                # Create container for this font row
+                font_container = QFrame()
+                font_container.setStyleSheet(PluginConstants.get_style('font_container'))
+                font_container.setMinimumHeight(120)
+                font_container_layout = QHBoxLayout(font_container)
+                font_container_layout.setContentsMargins(5, 5, 5, 5)
+                font_container_layout.setSpacing(10)
+                font_container_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
                 
+                # Left side - font controls without border
+                controls_container = QFrame()
+                controls_container.setStyleSheet(PluginConstants.get_style('controls_container'))
+                controls_container.setFixedWidth(320)
+                controls_container_layout = QVBoxLayout(controls_container)
+                controls_container_layout.setContentsMargins(5, 5, 5, 5)
+                controls_container_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+                
+                controls_widget = QWidget()
+                controls_widget.setStyleSheet(PluginConstants.get_style('controls_widget'))
+                controls_layout = QGridLayout(controls_widget)
+                controls_layout.setSpacing(8)
+                
+                # Font name label
+                name_label = QLabel(f"{font_label}:")
+                name_label.setStyleSheet(PluginConstants.get_style('font_name_label'))
+                if font_description:
+                    name_label.setToolTip(font_description)
+                controls_layout.addWidget(name_label, 0, 0, 1, 2)
+                
+                # Font family
+                family_label = QLabel("Family:")
+                family_label.setStyleSheet(PluginConstants.get_style('control_label'))
+                controls_layout.addWidget(family_label, 1, 0)
                 family_combo = QFontComboBox()
-                family_combo.setFixedWidth(140)
+                family_combo.setFixedWidth(200)
                 family_combo.setStyleSheet(PluginConstants.get_style('input'))
                 family_combo.currentFontChanged.connect(
-                    lambda font, key=font_key: self._updateFont(key, family=font.family())
+                    lambda font, key=font_key: self._updateSingleFont(key, family=font.family())
                 )
                 self.font_controls[f"{font_key}_family"] = family_combo
-                group_layout.addWidget(family_combo, i*4, 1)
+                controls_layout.addWidget(family_combo, 1, 1)
                 
                 # Font size
-                group_layout.addWidget(QLabel("Size:"), i*4+1, 0)
+                size_label = QLabel("Size:")
+                size_label.setStyleSheet(PluginConstants.get_style('control_label'))
+                controls_layout.addWidget(size_label, 2, 0)
                 size_spin = QDoubleSpinBox()
-                size_spin.setFixedWidth(140)
+                size_spin.setFixedWidth(200)
                 size_spin.setStyleSheet(PluginConstants.get_style('input'))
                 size_spin.setRange(0.5, 5.0)
                 size_spin.setSingleStep(0.05)
                 size_spin.setDecimals(2)
                 size_spin.valueChanged.connect(
-                    lambda value, key=font_key: self._updateFont(key, size=value)
+                    lambda value, key=font_key: self._updateSingleFont(key, size=value)
                 )
                 self.font_controls[f"{font_key}_size"] = size_spin
-                group_layout.addWidget(size_spin, i*4+1, 1)
+                controls_layout.addWidget(size_spin, 2, 1)
                 
                 # Font weight
-                group_layout.addWidget(QLabel("Weight:"), i*4+2, 0)
+                weight_label = QLabel("Weight:")
+                weight_label.setStyleSheet(PluginConstants.get_style('control_label'))
+                controls_layout.addWidget(weight_label, 3, 0)
                 weight_combo = QComboBox()
-                weight_combo.setFixedWidth(140)
+                weight_combo.setFixedWidth(200)
                 weight_combo.setStyleSheet(PluginConstants.get_style('input'))
                 weight_combo.addItems(["100", "200", "300", "400", "500", "600", "700", "800", "900"])
                 weight_combo.currentTextChanged.connect(
-                    lambda text, key=font_key: self._updateFont(key, weight=int(text))
+                    lambda text, key=font_key: self._updateSingleFont(key, weight=int(text))
                 )
                 self.font_controls[f"{font_key}_weight"] = weight_combo
-                group_layout.addWidget(weight_combo, i*4+2, 1)
+                controls_layout.addWidget(weight_combo, 3, 1)
                 
                 # Font italic (checkbox)
-                group_layout.addWidget(QLabel("Italic:"), i*4+3, 0)
+                italic_label = QLabel("Italic:")
+                italic_label.setStyleSheet(PluginConstants.get_style('control_label'))
+                controls_layout.addWidget(italic_label, 4, 0)
                 italic_check = QCheckBox()
                 italic_check.toggled.connect(
-                    lambda checked, key=font_key: self._updateFont(key, italic=checked)
+                    lambda checked, key=font_key: self._updateSingleFont(key, italic=checked)
                 )
                 self.font_controls[f"{font_key}_italic"] = italic_check
-                group_layout.addWidget(italic_check, i*4+3, 1)
+                controls_layout.addWidget(italic_check, 4, 1)
+                
+                controls_container_layout.addWidget(controls_widget)
+                controls_container_layout.addStretch()  # Push content to top
+                font_container_layout.addWidget(controls_container)
+                
+                # Right side - individual font preview without border
+                preview_container = QFrame()
+                preview_container.setStyleSheet(PluginConstants.get_style('preview_container'))
+                preview_container.setMinimumWidth(280)
+                preview_layout = QVBoxLayout(preview_container)
+                preview_layout.setContentsMargins(5, 5, 5, 5)
+                preview_layout.setSpacing(8)
+                preview_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+                
+                # Preview header
+                preview_header = QLabel("Preview")
+                preview_header.setStyleSheet(PluginConstants.get_style('preview_header'))
+                preview_layout.addWidget(preview_header)
+                
+                # Preview text
+                preview_text = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. 1234567890"
+                preview_label = QLabel(preview_text)
+                preview_label.setStyleSheet(PluginConstants.get_style('preview_label'))
+                preview_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+                preview_label.setWordWrap(True)
+                preview_label.setAlignment(Qt.AlignmentFlag.AlignTop)
+                self.font_preview_labels[font_key] = preview_label
+                preview_layout.addWidget(preview_label)
+                
+                preview_layout.addStretch()
+                font_container_layout.addWidget(preview_container, 1)
+                
+                scroll_layout.addWidget(font_container)
             
-            controls_layout.addWidget(group)
+            # Add some spacing between categories
+            scroll_layout.addSpacing(15)
         
-        controls_layout.addStretch()
-        controls_scroll.setWidget(controls_widget)
-        controls_scroll.setWidgetResizable(True)
-        controls_scroll.setStyleSheet(PluginConstants.get_style('scroll_area'))
-        controls_scroll.setFixedWidth(360)
-        layout.addWidget(controls_scroll)
-        
-        # Right side - preview
-        self.font_preview = FontPreviewWidget()
-        layout.addWidget(self.font_preview, 1)
+        scroll_layout.addStretch()
+        scroll_area.setWidget(scroll_widget)
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setStyleSheet(PluginConstants.get_style('scroll_area'))
+        layout.addWidget(scroll_area)
     
     def _createColorsTabAsync(self):
         """Create the colors configuration tab asynchronously."""
@@ -777,12 +848,12 @@ class ThemeCreatorDialog(QDialog):
                     italic_check.setChecked(font_data.get("italic", False))
                 
                 # Update font preview if preview widget exists
-                if hasattr(self, 'font_preview'):
+                if hasattr(self, 'font_preview_labels'):
                     family = font_data.get("family", "Noto Sans")
                     size = font_data.get("size", 1.0)
                     weight = font_data.get("weight", 400)
                     italic = font_data.get("italic", False)
-                    self.font_preview.updateFontPreview(font_key, family, size, weight, italic)
+                    self._updateSingleFontPreview(font_key, font_data)
         
         # Load colors - only load colors that have corresponding controls
         base_colors = self.theme_data.get("base_colors", {})
@@ -936,14 +1007,30 @@ class ThemeCreatorDialog(QDialog):
             elif "italic" in font_data:
                 del font_data["italic"]  # Remove italic property if False
         
-        # Update preview
-        self.font_preview.updateFontPreview(
-            font_key,
-            font_data["family"],
-            font_data["size"],
-            font_data["weight"],
-            font_data.get("italic", False)
-        )
+        # Update individual preview if it exists
+        self._updateSingleFontPreview(font_key, font_data)
+    
+    def _updateSingleFont(self, font_key, family=None, size=None, weight=None, italic=None):
+        """Update font data and preview for a single font."""
+        self._updateFont(font_key, family, size, weight, italic)
+    
+    def _updateSingleFontPreview(self, font_key, font_data):
+        """Update the individual preview for a specific font."""
+        if hasattr(self, 'font_preview_labels') and font_key in self.font_preview_labels:
+            label = self.font_preview_labels[font_key]
+            font = QFont(font_data["family"])
+            
+            # Convert relative size to actual point size
+            # Based on Cura's actual base font size (approximately 10-11 points)
+            base_point_size = 10.5  # More accurate base size matching Cura's rendering
+            point_size = base_point_size * font_data["size"]
+            point_size = max(point_size, 7.0)  # Minimum readable size
+            
+            font.setPointSizeF(point_size)
+            font.setWeight(QFont.Weight(font_data["weight"]))
+            font.setItalic(font_data.get("italic", False))
+            
+            label.setFont(font)
     
     def _updateColor(self, color_key, color):
         """Update color data when UI controls change."""

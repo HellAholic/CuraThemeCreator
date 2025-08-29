@@ -541,6 +541,102 @@ class PluginConstants:
                 border-radius: {border_radius};
                 color: {text_muted};
             }}
+        """,
+
+        'category_header': """
+            QLabel {{
+                font-weight: bold;
+                font-size: 14px;
+                color: #333;
+                margin: 10px 0 5px 0;
+            }}
+        """,
+
+        'font_container': """
+            QFrame {{
+                background-color: white;
+                border: 1px solid #e9ecef;
+                border-radius: 4px;
+                margin: 2px 0;
+            }}
+        """,
+
+        'controls_container': """
+            QFrame {{
+                background-color: #f8f9fa;
+                border: none;
+            }}
+            QFrame QLabel {{
+                background-color: transparent;
+                border: none;
+            }}
+            QFrame QWidget {{
+                background-color: transparent;
+                border: none;
+            }}
+        """,
+
+        'controls_widget': """
+            QWidget {{
+                background-color: transparent;
+                border: none;
+            }}
+        """,
+
+        'font_name_label': """
+            QLabel {{
+                font-weight: bold;
+                border: none;
+                color: #333;
+                font-size: 13px;
+                background-color: transparent;
+            }}
+        """,
+
+        'control_label': """
+            QLabel {{
+                color: #333;
+                border: none;
+                background-color: transparent;
+            }}
+        """,
+
+        'preview_container': """
+            QFrame {{
+                background-color: #f8f9fa;
+                border-radius: 4px;
+            }}
+        """,
+
+        'preview_header': """
+            QLabel {{
+                font-weight: bold;
+                color: #6c757d;
+                font-size: 11px;
+                border: none;
+            }}
+        """,
+
+        'preview_label': """
+            QLabel {{
+                color: #212529;
+                padding: 8px 0;
+                border: none;
+            }}
+        """,
+
+        'font_preview_type_label': """
+            QLabel {{
+                font-weight: bold;
+                color: #6c757d;
+                font-size: 11px;
+            }}
+        """,
+
+        'font_preview_text_label': """
+            QLabel {{
+                color: #212529;
+            }}
         """
     }
     
