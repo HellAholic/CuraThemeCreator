@@ -17,6 +17,7 @@
 import os
 import json
 from typing import Dict, List, Any, Tuple
+from UM.Logger import Logger
 
 class ThemeConfigLoader:
     """Loads and manages theme configuration from JSON files."""
@@ -42,10 +43,37 @@ class ThemeConfigLoader:
         try:
             with open(self.config_file_path, 'r', encoding='utf-8') as f:
                 self._config = json.load(f)
-        except FileNotFoundError:
-            raise FileNotFoundError(f"Theme configuration file not found: {self.config_file_path}")
+        except FileNotFoundError as e:
+            # Log the error and provide a default configuration
+            Logger.log("e", f"Theme configuration file not found: {self.config_file_path}")
+            self._config = self._get_default_config()
         except json.JSONDecodeError as e:
-            raise ValueError(f"Invalid JSON in theme configuration file: {e}")
+            # Log the error and provide a default configuration
+            Logger.log("e", f"Invalid JSON in theme configuration file: {e}")
+            self._config = self._get_default_config()
+    
+    def _get_default_config(self) -> Dict[str, Any]:
+        """Get a minimal default configuration when config file is not available."""
+        return {
+            "fonts": {
+                "items": [
+                    {"key": "default", "label": "Default Font", "category": "Standard Fonts", 
+                     "value": {"size": 1.0, "weight": 400, "family": "Noto Sans"}}
+                ]
+            },
+            "colors": {
+                "items": [
+                    {"key": "primary", "label": "Primary Color", "category": "General Colors", 
+                     "type": "base_color", "value": [50, 50, 50, 255]}
+                ]
+            },
+            "sizes": {
+                "items": [
+                    {"key": "default_size", "label": "Default Size", "category": "General Sizes", 
+                     "value": [1.0, 1.0]}
+                ]
+            }
+        }
     
     def get_font_categories(self) -> List[Tuple[str, List[Dict[str, str]]]]:
         """Get font categories with their items.

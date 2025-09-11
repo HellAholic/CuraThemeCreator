@@ -218,9 +218,18 @@ class ThemeCreatorDialog(QDialog):
         try:
             self.config_loader = ThemeConfigLoader()
         except (FileNotFoundError, ValueError) as e:
+            Logger.log("e", f"Failed to load theme configuration: {str(e)}")
             QMessageBox.critical(self, "Configuration Error", 
-                               f"Failed to load theme configuration: {str(e)}")
-            return
+                               f"Failed to load theme configuration: {str(e)}\n\nUsing minimal defaults.")
+            # Continue with a minimal configuration instead of stopping
+            try:
+                self.config_loader = ThemeConfigLoader()  # Will use defaults now
+            except Exception:
+                # If still failing, show error and close
+                QMessageBox.critical(self, "Critical Error", 
+                                   "Cannot initialize theme configuration. Please check the plugin installation.")
+                self.close()
+                return
         
         # Theme data storage
         self.theme_data = self._loadDefaultTheme()
@@ -936,7 +945,8 @@ class ThemeCreatorDialog(QDialog):
             
             # Validate that it's a theme file (check for basic structure)
             if not isinstance(loaded_theme_data, dict):
-                raise ValueError("Invalid theme file format")
+                QMessageBox.warning(self, "Invalid File", "Invalid theme file format")
+                return
             
             # Start with default theme structure to ensure all required elements exist
             merged_theme = self._loadDefaultTheme()
@@ -1128,7 +1138,9 @@ class ThemeCreatorDialog(QDialog):
             # Get Cura's data storage path and add themes subdirectory
             user_data_path = Resources.getDataStoragePath()
             if not user_data_path:
-                raise Exception("Could not determine Cura's data storage directory")
+                Logger.log("e", "Could not determine Cura's data storage directory")
+                QMessageBox.critical(self, "Error", "Could not determine Cura's data storage directory")
+                return
             themes_dir = os.path.join(user_data_path, "themes")
             
             # Create themes directory if it doesn't exist

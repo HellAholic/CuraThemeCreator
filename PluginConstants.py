@@ -45,7 +45,14 @@ class PluginConstants:
         'font_control_width': '140px',
         'input_height': '24px',
         'button_height': '24px',
-        'color_button_size': '120px'
+        'color_button_size': '120px',
+        # Dialog dimensions
+        'dialog_width': 800,
+        'dialog_height': 650,
+        'loading_widget_width': 500,
+        'loading_widget_height': 300,
+        'color_button_width': 122,
+        'color_button_height': 30
     }
     
     # Styling for different components
@@ -652,19 +659,17 @@ class PluginConstants:
         if style_name not in cls.STYLES:
             return ""
         
-        style = cls.STYLES[style_name]
-        
-        # Combine colors, dimensions, and icon paths for formatting
-        format_values = {
-            **cls.COLORS, 
-            **cls.DIMENSIONS,
-            'up_arrow_path': cls.get_icon_path('ChevronSingleUp.svg'),
-            'down_arrow_path': cls.get_icon_path('ChevronSingleDown.svg')
-        }
-        
-        return style.format(**format_values)
-    
-    @classmethod
-    def get_color(cls, color_name):
-        """Get a color value by name."""
-        return cls.COLORS.get(color_name, "#000000")
+        try:
+            style = cls.STYLES[style_name]
+            
+            # Combine colors, dimensions, and icon paths for formatting
+            format_values = {
+                **cls.COLORS, 
+                **cls.DIMENSIONS,
+                'up_arrow_path': cls.get_icon_path('ChevronSingleUp.svg'),
+                'down_arrow_path': cls.get_icon_path('ChevronSingleDown.svg')
+            }
+            
+            return style.format(**format_values)
+        except (KeyError, ValueError) as e:
+            return ""
