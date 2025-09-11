@@ -38,11 +38,12 @@ class ThemeConfigLoader:
         self._config = None
         self._load_config()
     
-    def _load_config(self):
+    def _load_config(self) -> None:
         """Load the configuration from the JSON file."""
         try:
             with open(self.config_file_path, 'r', encoding='utf-8') as f:
                 self._config = json.load(f)
+                self._validate_config()
         except FileNotFoundError as e:
             # Log the error and provide a default configuration
             Logger.log("e", f"Theme configuration file not found: {self.config_file_path}")
@@ -51,6 +52,27 @@ class ThemeConfigLoader:
             # Log the error and provide a default configuration
             Logger.log("e", f"Invalid JSON in theme configuration file: {e}")
             self._config = self._get_default_config()
+        except Exception as e:
+            # Catch any other unexpected errors and use defaults
+            Logger.log("e", f"Unexpected error loading configuration: {e}")
+            self._config = self._get_default_config()
+    
+    def _validate_config(self) -> None:
+        """Validate the loaded configuration structure and fix issues automatically."""
+        # Safely handle invalid config without raising exceptions
+        if not isinstance(self._config, dict):
+            Logger.log("w", "Configuration is not a dictionary, using defaults")
+            self._config = self._get_default_config()
+            return
+        
+        required_sections = ["fonts", "colors", "sizes"]
+        for section in required_sections:
+            if section not in self._config:
+                Logger.log("w", f"Missing section '{section}' in configuration, using defaults")
+                self._config[section] = {"items": []}
+            elif not isinstance(self._config[section], dict) or "items" not in self._config[section]:
+                Logger.log("w", f"Invalid section '{section}' structure, using defaults")
+                self._config[section] = {"items": []}
     
     def _get_default_config(self) -> Dict[str, Any]:
         """Get a minimal default configuration when config file is not available."""

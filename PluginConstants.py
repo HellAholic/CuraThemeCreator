@@ -19,6 +19,27 @@ import os
 class PluginConstants:
     """Constants and styling for the Theme Creator plugin."""
     
+    # Default theme structure keys
+    THEME_SECTIONS = {
+        'METADATA': 'metadata',
+        'FONTS': 'fonts',
+        'BASE_COLORS': 'base_colors',
+        'COLORS': 'colors',
+        'SIZES': 'sizes'
+    }
+    
+    # File extensions and filters
+    FILE_FILTERS = {
+        'THEME_FILES': "Cura Theme Files (*.curapackage);;JSON Files (*.json);;All Files (*)",
+        'JSON_FILES': "JSON Files (*.json);;All Files (*)"
+    }
+    
+    # Default theme metadata
+    DEFAULT_THEME = {
+        'name': 'Custom Theme',
+        'inherits': 'cura-light'
+    }
+    
     # Color scheme (improved for better consistency)
     COLORS = {
         'background_primary': "#E9E9E9",
@@ -434,31 +455,7 @@ class PluginConstants:
             }}
         """,
         
-        'buttons': """
-            QPushButton {{
-                background-color: {accent_blue};
-                color: white;
-                border: none;
-                border-radius: {border_radius};
-                padding: {padding_small} {padding_medium};
-                font-weight: bold;
-                min-height: {button_height};
-            }}
-            QPushButton:hover {{
-                background-color: {accent_hover};
-                border-radius: {border_radius};
-            }}
-            QPushButton:pressed {{
-                background-color: {border_dark};
-                border-radius: {border_radius};
-            }}
-            QPushButton:disabled {{
-                background-color: {border_medium};
-                color: {text_muted};
-            }}
-        """,
-        
-        # Aliases for the commonly used style names
+        # Consolidated input controls with comprehensive styling
         'input': """
             QDoubleSpinBox, QComboBox, QLineEdit, QFontComboBox {{
                 min-height: {input_height};
@@ -648,13 +645,13 @@ class PluginConstants:
     }
     
     @classmethod
-    def get_icon_path(cls, icon_name):
+    def get_icon_path(cls, icon_name: str) -> str:
         """Get absolute path to an icon file."""
         current_dir = os.path.dirname(os.path.abspath(__file__))
         return os.path.join(current_dir, "icons", icon_name).replace("\\", "/")
     
     @classmethod
-    def get_style(cls, style_name):
+    def get_style(cls, style_name: str) -> str:
         """Get a formatted style string with color and dimension values."""
         if style_name not in cls.STYLES:
             return ""
@@ -672,4 +669,12 @@ class PluginConstants:
             
             return style.format(**format_values)
         except (KeyError, ValueError) as e:
+            # Silently return empty string for graceful degradation
+            # Using print instead of Logger to avoid circular imports
+            # This is a non-critical styling error that shouldn't crash the app
             return ""
+    
+    @classmethod
+    def get_color(cls, color_name: str) -> str:
+        """Get a color value by name."""
+        return cls.COLORS.get(color_name, "#000000")

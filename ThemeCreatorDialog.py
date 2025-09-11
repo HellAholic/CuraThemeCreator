@@ -16,6 +16,7 @@
 
 import os
 import json
+from typing import List, Dict, Any, Optional, Tuple
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
                              QLabel, QPushButton, QLineEdit, QDoubleSpinBox,
                              QGroupBox, QGridLayout, QScrollArea, QWidget, QFrame,
@@ -34,7 +35,8 @@ class LoadingWidget(QWidget):
     
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(500, 300)
+        self.setFixedSize(PluginConstants.DIMENSIONS['loading_widget_width'], 
+                         PluginConstants.DIMENSIONS['loading_widget_height'])
         
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -75,26 +77,27 @@ class ColorButton(QPushButton):
     
     colorChanged = pyqtSignal(list)  # Emits [r, g, b, a] values
     
-    def __init__(self, color=[200, 200, 200, 255], parent=None):
+    def __init__(self, color: List[int] = [200, 200, 200, 255], parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._color = color[:]  # Make a copy to avoid shared reference issues
-        self.setFixedSize(122, 30)
+        self.setFixedSize(PluginConstants.DIMENSIONS['color_button_width'], 
+                         PluginConstants.DIMENSIONS['color_button_height'])
         # Set a unique object name to target specific styling
         self.setObjectName("ColorButton")
         self.clicked.connect(self._openColorDialog)
         self._updateButton()
     
-    def setColor(self, color):
+    def setColor(self, color: List[int]) -> None:
         """Set the color as [r, g, b, a] values."""
         self._color = color[:]
         self._updateButton()
         self.colorChanged.emit(self._color)
     
-    def getColor(self):
+    def getColor(self) -> List[int]:
         """Get the color as [r, g, b, a] values."""
         return self._color[:]
     
-    def _updateButton(self):
+    def _updateButton(self) -> None:
         """Update the button appearance to show the current color."""
         r, g, b, a = self._color
         # Ensure values are integers
@@ -115,7 +118,7 @@ class ColorButton(QPushButton):
             }}
         """)
     
-    def _openColorDialog(self):
+    def _openColorDialog(self) -> None:
         """Open a color dialog to select a new color."""
         r, g, b, a = self._color
         initial_color = QColor(r, g, b, a)
@@ -125,6 +128,15 @@ class ColorButton(QPushButton):
         
         if color.isValid():
             self.setColor([color.red(), color.green(), color.blue(), color.alpha()])
+    
+    def cleanup(self) -> None:
+        """Clean up resources when the button is no longer needed."""
+        try:
+            self.clicked.disconnect()
+        except (RuntimeError, TypeError):
+            # Signal might already be disconnected or object might be deleted
+            pass
+        self._color = None
 
 
 class FontPreviewWidget(QFrame):
@@ -202,14 +214,33 @@ class FontPreviewWidget(QFrame):
 
 
 class ThemeCreatorDialog(QDialog):
-    """Main dialog for creating and editing Cura themes."""
+    """
+    Main dialog for creating and editing Cura themes.
     
-    def __init__(self, parent=None):
+    This dialog provides a comprehensive interface for:
+    - Font customization (family, size, weight)
+    - Color management (UI colors and themes)
+    - Size scaling (UI element dimensions)
+    - Theme import/export functionality
+    - Live preview of changes
+    
+    The dialog uses a tabbed interface to organize different theme aspects
+    and loads configuration from theme_config.json for available options.
+    
+    Attributes:
+        config_loader: Manages theme configuration loading and validation
+        theme_data: Current theme data being edited
+        _loading_timer: Timer for asynchronous UI loading
+        tab_widget: Main tabbed interface container
+    """
+    
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         
         self.setWindowTitle("Cura Theme Creator")
         self.setModal(True)
-        self.resize(800, 650)
+        self.resize(PluginConstants.DIMENSIONS['dialog_width'], 
+                   PluginConstants.DIMENSIONS['dialog_height'])
         
         # Apply main dialog styling
         self.setStyleSheet(PluginConstants.get_style('main_dialog'))

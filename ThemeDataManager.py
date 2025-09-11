@@ -18,9 +18,22 @@ from typing import Dict, Any
 from .ThemeConfigLoader import ThemeConfigLoader
 
 class ThemeDataManager:
-    """Manages theme data operations including loading, saving, and validation."""
+    """
+    Manages theme data operations including loading, saving, and validation.
     
-    def __init__(self):
+    This class provides a high-level interface for theme data manipulation,
+    built on top of ThemeConfigLoader. It handles:
+    - Theme structure creation and validation
+    - Default value population from configuration
+    - Theme data merging and updates
+    - Error handling for malformed data
+    
+    Attributes:
+        config_loader: Instance of ThemeConfigLoader for configuration access
+        default_theme_structure: Pre-built default theme structure
+    """
+    
+    def __init__(self) -> None:
         self.config_loader = ThemeConfigLoader()
         self.default_theme_structure = self._getDefaultThemeStructure()
     
@@ -64,7 +77,45 @@ class ThemeDataManager:
         return structure
     
     def createNewTheme(self, name: str) -> Dict[str, Any]:
-        """Create a new theme with the given name."""
+        """
+        Create a new theme with the given name.
+        
+        Args:
+            name: The name for the new theme
+            
+        Returns:
+            Dictionary containing the complete theme structure with default values.
+            If name is empty, uses a default name instead of raising an exception.
+        """
+        # Safely handle empty names without crashing
+        safe_name = name.strip() if name and name.strip() else "Custom Theme"
+        
         theme = self.default_theme_structure.copy()
-        theme["metadata"]["name"] = name
+        theme["metadata"]["name"] = safe_name
         return theme
+    
+    def validateThemeData(self, theme_data: Dict[str, Any]) -> bool:
+        """
+        Validate theme data structure and content.
+        
+        Args:
+            theme_data: The theme data to validate
+            
+        Returns:
+            True if the theme data is valid, False otherwise
+        """
+        if not isinstance(theme_data, dict):
+            return False
+        
+        # Check for required sections
+        required_sections = ["metadata", "fonts", "colors", "sizes"]
+        for section in required_sections:
+            if section not in theme_data:
+                return False
+        
+        # Validate metadata
+        metadata = theme_data.get("metadata", {})
+        if not isinstance(metadata, dict) or "name" not in metadata:
+            return False
+        
+        return True
