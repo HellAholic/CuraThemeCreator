@@ -928,6 +928,14 @@ class ThemeCreatorDialog(QDialog):
         
         # Load sizes - only load sizes that have corresponding controls
         sizes_data = self.theme_data.get("sizes", {})
+        
+        # Reset scale factor to 1.0 when loading a theme
+        if hasattr(self, 'scale_slider'):
+            self.scale_slider.blockSignals(True)
+            self.scale_slider.setValue(10)  # 1.0 scale factor
+            self.scale_value_label.setText("1.0")
+            self.scale_slider.blockSignals(False)
+        
         for size_key, size_value in sizes_data.items():
             # Only load if we have controls for this size
             if (f"{size_key}_width" in self.size_controls or 
@@ -940,11 +948,16 @@ class ThemeCreatorDialog(QDialog):
                     if hasattr(self, '_base_size_values'):
                         self._base_size_values[size_key] = [width, height]
                     
+                    # Temporarily block signals to avoid triggering updates during load
                     if f"{size_key}_width" in self.size_controls:
+                        self.size_controls[f"{size_key}_width"].blockSignals(True)
                         self.size_controls[f"{size_key}_width"].setValue(width)
+                        self.size_controls[f"{size_key}_width"].blockSignals(False)
                     
                     if f"{size_key}_height" in self.size_controls:
+                        self.size_controls[f"{size_key}_height"].blockSignals(True)
                         self.size_controls[f"{size_key}_height"].setValue(height)
+                        self.size_controls[f"{size_key}_height"].blockSignals(False)
     
     def _loadDefaultTheme(self):
         """Load a minimal default theme structure."""
@@ -997,6 +1010,10 @@ class ThemeCreatorDialog(QDialog):
                 import os
                 theme_name = os.path.splitext(os.path.basename(file_path))[0]
                 self.theme_name_edit.setText(theme_name)
+            
+            # Clear base size values before reloading to ensure clean state
+            if hasattr(self, '_base_size_values'):
+                self._base_size_values.clear()
             
             # Reload all UI controls with the new theme data
             self._loadThemeDataAsync()
