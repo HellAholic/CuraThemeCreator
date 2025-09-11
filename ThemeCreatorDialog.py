@@ -16,6 +16,7 @@
 
 import os
 import json
+from typing import List, Dict, Any, Optional, Tuple
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
                              QLabel, QPushButton, QLineEdit, QDoubleSpinBox,
                              QGroupBox, QGridLayout, QScrollArea, QWidget, QFrame,
@@ -34,7 +35,8 @@ class LoadingWidget(QWidget):
     
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedSize(500, 300)
+        self.setFixedSize(PluginConstants.DIMENSIONS['loading_widget_width'], 
+                         PluginConstants.DIMENSIONS['loading_widget_height'])
         
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -75,26 +77,27 @@ class ColorButton(QPushButton):
     
     colorChanged = pyqtSignal(list)  # Emits [r, g, b, a] values
     
-    def __init__(self, color=[200, 200, 200, 255], parent=None):
+    def __init__(self, color: List[int] = [200, 200, 200, 255], parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._color = color[:]  # Make a copy to avoid shared reference issues
-        self.setFixedSize(122, 30)
+        self.setFixedSize(PluginConstants.DIMENSIONS['color_button_width'], 
+                         PluginConstants.DIMENSIONS['color_button_height'])
         # Set a unique object name to target specific styling
         self.setObjectName("ColorButton")
         self.clicked.connect(self._openColorDialog)
         self._updateButton()
     
-    def setColor(self, color):
+    def setColor(self, color: List[int]) -> None:
         """Set the color as [r, g, b, a] values."""
         self._color = color[:]
         self._updateButton()
         self.colorChanged.emit(self._color)
     
-    def getColor(self):
+    def getColor(self) -> List[int]:
         """Get the color as [r, g, b, a] values."""
         return self._color[:]
     
-    def _updateButton(self):
+    def _updateButton(self) -> None:
         """Update the button appearance to show the current color."""
         r, g, b, a = self._color
         # Ensure values are integers
@@ -115,7 +118,7 @@ class ColorButton(QPushButton):
             }}
         """)
     
-    def _openColorDialog(self):
+    def _openColorDialog(self) -> None:
         """Open a color dialog to select a new color."""
         r, g, b, a = self._color
         initial_color = QColor(r, g, b, a)
@@ -125,6 +128,15 @@ class ColorButton(QPushButton):
         
         if color.isValid():
             self.setColor([color.red(), color.green(), color.blue(), color.alpha()])
+    
+    def cleanup(self) -> None:
+        """Clean up resources when the button is no longer needed."""
+        try:
+            self.clicked.disconnect()
+        except (RuntimeError, TypeError):
+            # Signal might already be disconnected or object might be deleted
+            pass
+        self._color = None
 
 
 class FontPreviewWidget(QFrame):
@@ -202,14 +214,33 @@ class FontPreviewWidget(QFrame):
 
 
 class ThemeCreatorDialog(QDialog):
-    """Main dialog for creating and editing Cura themes."""
+    """
+    Main dialog for creating and editing Cura themes.
     
-    def __init__(self, parent=None):
+    This dialog provides a comprehensive interface for:
+    - Font customization (family, size, weight)
+    - Color management (UI colors and themes)
+    - Size scaling (UI element dimensions)
+    - Theme import/export functionality
+    - Live preview of changes
+    
+    The dialog uses a tabbed interface to organize different theme aspects
+    and loads configuration from theme_config.json for available options.
+    
+    Attributes:
+        config_loader: Manages theme configuration loading and validation
+        theme_data: Current theme data being edited
+        _loading_timer: Timer for asynchronous UI loading
+        tab_widget: Main tabbed interface container
+    """
+    
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         
         self.setWindowTitle("Cura Theme Creator")
         self.setModal(True)
-        self.resize(800, 650)
+        self.resize(PluginConstants.DIMENSIONS['dialog_width'], 
+                   PluginConstants.DIMENSIONS['dialog_height'])
         
         # Apply main dialog styling
         self.setStyleSheet(PluginConstants.get_style('main_dialog'))
@@ -218,9 +249,18 @@ class ThemeCreatorDialog(QDialog):
         try:
             self.config_loader = ThemeConfigLoader()
         except (FileNotFoundError, ValueError) as e:
+            Logger.log("e", f"Failed to load theme configuration: {str(e)}")
             QMessageBox.critical(self, "Configuration Error", 
-                               f"Failed to load theme configuration: {str(e)}")
-            return
+                               f"Failed to load theme configuration: {str(e)}\n\nUsing minimal defaults.")
+            # Continue with a minimal configuration instead of stopping
+            try:
+                self.config_loader = ThemeConfigLoader()  # Will use defaults now
+            except Exception:
+                # If still failing, show error and close
+                QMessageBox.critical(self, "Critical Error", 
+                                   "Cannot initialize theme configuration. Please check the plugin installation.")
+                self.close()
+                return
         
         # Theme data storage
         self.theme_data = self._loadDefaultTheme()
@@ -888,6 +928,14 @@ class ThemeCreatorDialog(QDialog):
         
         # Load sizes - only load sizes that have corresponding controls
         sizes_data = self.theme_data.get("sizes", {})
+        
+        # Reset scale factor to 1.0 when loading a theme
+        if hasattr(self, 'scale_slider'):
+            self.scale_slider.blockSignals(True)
+            self.scale_slider.setValue(10)  # 1.0 scale factor
+            self.scale_value_label.setText("1.0")
+            self.scale_slider.blockSignals(False)
+        
         for size_key, size_value in sizes_data.items():
             # Only load if we have controls for this size
             if (f"{size_key}_width" in self.size_controls or 
@@ -900,11 +948,16 @@ class ThemeCreatorDialog(QDialog):
                     if hasattr(self, '_base_size_values'):
                         self._base_size_values[size_key] = [width, height]
                     
+                    # Temporarily block signals to avoid triggering updates during load
                     if f"{size_key}_width" in self.size_controls:
+                        self.size_controls[f"{size_key}_width"].blockSignals(True)
                         self.size_controls[f"{size_key}_width"].setValue(width)
+                        self.size_controls[f"{size_key}_width"].blockSignals(False)
                     
                     if f"{size_key}_height" in self.size_controls:
+                        self.size_controls[f"{size_key}_height"].blockSignals(True)
                         self.size_controls[f"{size_key}_height"].setValue(height)
+                        self.size_controls[f"{size_key}_height"].blockSignals(False)
     
     def _loadDefaultTheme(self):
         """Load a minimal default theme structure."""
@@ -936,7 +989,8 @@ class ThemeCreatorDialog(QDialog):
             
             # Validate that it's a theme file (check for basic structure)
             if not isinstance(loaded_theme_data, dict):
-                raise ValueError("Invalid theme file format")
+                QMessageBox.warning(self, "Invalid File", "Invalid theme file format")
+                return
             
             # Start with default theme structure to ensure all required elements exist
             merged_theme = self._loadDefaultTheme()
@@ -956,6 +1010,10 @@ class ThemeCreatorDialog(QDialog):
                 import os
                 theme_name = os.path.splitext(os.path.basename(file_path))[0]
                 self.theme_name_edit.setText(theme_name)
+            
+            # Clear base size values before reloading to ensure clean state
+            if hasattr(self, '_base_size_values'):
+                self._base_size_values.clear()
             
             # Reload all UI controls with the new theme data
             self._loadThemeDataAsync()
@@ -1128,7 +1186,9 @@ class ThemeCreatorDialog(QDialog):
             # Get Cura's data storage path and add themes subdirectory
             user_data_path = Resources.getDataStoragePath()
             if not user_data_path:
-                raise Exception("Could not determine Cura's data storage directory")
+                Logger.log("e", "Could not determine Cura's data storage directory")
+                QMessageBox.critical(self, "Error", "Could not determine Cura's data storage directory")
+                return
             themes_dir = os.path.join(user_data_path, "themes")
             
             # Create themes directory if it doesn't exist

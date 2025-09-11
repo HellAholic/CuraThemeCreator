@@ -14,15 +14,26 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import os
-import json
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from .ThemeConfigLoader import ThemeConfigLoader
 
 class ThemeDataManager:
-    """Manages theme data operations including loading, saving, and validation."""
+    """
+    Manages theme data operations including loading, saving, and validation.
     
-    def __init__(self):
+    This class provides a high-level interface for theme data manipulation,
+    built on top of ThemeConfigLoader. It handles:
+    - Theme structure creation and validation
+    - Default value population from configuration
+    - Theme data merging and updates
+    - Error handling for malformed data
+    
+    Attributes:
+        config_loader: Instance of ThemeConfigLoader for configuration access
+        default_theme_structure: Pre-built default theme structure
+    """
+    
+    def __init__(self) -> None:
         self.config_loader = ThemeConfigLoader()
         self.default_theme_structure = self._getDefaultThemeStructure()
     
@@ -66,66 +77,45 @@ class ThemeDataManager:
         return structure
     
     def createNewTheme(self, name: str) -> Dict[str, Any]:
-        """Create a new theme with the given name."""
+        """
+        Create a new theme with the given name.
+        
+        Args:
+            name: The name for the new theme
+            
+        Returns:
+            Dictionary containing the complete theme structure with default values.
+            If name is empty, uses a default name instead of raising an exception.
+        """
+        # Safely handle empty names without crashing
+        safe_name = name.strip() if name and name.strip() else "Custom Theme"
+        
         theme = self.default_theme_structure.copy()
-        theme["metadata"]["name"] = name
+        theme["metadata"]["name"] = safe_name
         return theme
     
-    def loadThemeFromFile(self, file_path: str) -> Optional[Dict[str, Any]]:
-        """Load a theme from a JSON file."""
-        try:
-            with open(file_path, 'r', encoding='utf-8') as f:
-                theme_data = json.load(f)
-            return self.validateTheme(theme_data)
-        except Exception as e:
-            raise Exception(f"Failed to load theme: {str(e)}")
-    
-    def saveThemeToFile(self, theme_data: Dict[str, Any], file_path: str) -> bool:
-        """Save a theme to a JSON file."""
-        try:
-            # Ensure directory exists
-            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    def validateThemeData(self, theme_data: Dict[str, Any]) -> bool:
+        """
+        Validate theme data structure and content.
+        
+        Args:
+            theme_data: The theme data to validate
             
-            with open(file_path, 'w', encoding='utf-8') as f:
-                json.dump(theme_data, f, indent=4, ensure_ascii=False)
-            return True
-        except Exception as e:
-            raise Exception(f"Failed to save theme: {str(e)}")
-    
-    def validateTheme(self, theme_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Validate and normalize theme data structure."""
-        validated_theme = self.default_theme_structure.copy()
+        Returns:
+            True if the theme data is valid, False otherwise
+        """
+        if not isinstance(theme_data, dict):
+            return False
         
-        # Merge provided data with defaults
-        if isinstance(theme_data, dict):
-            for section in ["metadata", "fonts", "base_colors", "colors", "sizes"]:
-                if section in theme_data and isinstance(theme_data[section], dict):
-                    if section in validated_theme:
-                        validated_theme[section].update(theme_data[section])
-                    else:
-                        validated_theme[section] = theme_data[section]
+        # Check for required sections
+        required_sections = ["metadata", "fonts", "colors", "sizes"]
+        for section in required_sections:
+            if section not in theme_data:
+                return False
         
-        return validated_theme
-    
-    def _sanitizeFileName(self, filename: str) -> str:
-        """Sanitize a filename for safe filesystem use."""
-        # Replace invalid characters with hyphens
-        invalid_chars = '<>:"/\\|?*'
-        for char in invalid_chars:
-            filename = filename.replace(char, '-')
+        # Validate metadata
+        metadata = theme_data.get("metadata", {})
+        if not isinstance(metadata, dict) or "name" not in metadata:
+            return False
         
-        # Replace spaces with hyphens and convert to lowercase
-        filename = filename.replace(' ', '-').lower()
-        
-        # Remove multiple consecutive hyphens
-        while '--' in filename:
-            filename = filename.replace('--', '-')
-        
-        # Remove leading/trailing hyphens
-        filename = filename.strip('-')
-        
-        # Ensure minimum length
-        if not filename:
-            filename = "custom-theme"
-        
-        return filename
+        return True
