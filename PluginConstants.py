@@ -641,6 +641,15 @@ class PluginConstants:
             QLabel {{
                 color: #212529;
             }}
+        """,
+
+        'color_label': """
+            QLabel {{
+                color: {text_primary};
+                background-color: transparent;
+                border: none;
+                font-size: 12px;
+            }}
         """
     }
     
