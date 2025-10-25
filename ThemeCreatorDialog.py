@@ -412,6 +412,37 @@ class ThemeCreatorDialog(QDialog):
         self.fonts_widget = QWidget()
         layout = QVBoxLayout(self.fonts_widget)
         
+        # Add font scale factor slider
+        font_scale_frame = QFrame()
+        font_scale_frame.setStyleSheet(PluginConstants.get_style('group_box'))
+        font_scale_layout = QHBoxLayout(font_scale_frame)
+        font_scale_frame.setMinimumHeight(70)
+        
+        font_scale_label = QLabel("Font Scale Factor:")
+        font_scale_label.setStyleSheet(PluginConstants.get_style('color_label'))
+        font_scale_layout.addWidget(font_scale_label)
+        
+        # Value display label
+        self.font_scale_value_label = QLabel("1.0")
+        font_scale_layout.addWidget(self.font_scale_value_label)
+        
+        # Slider control
+        self.font_scale_slider = QSlider(Qt.Orientation.Horizontal)
+        self.font_scale_slider.setRange(1, 50)  # 0.1 to 5.0 in steps of 0.1
+        self.font_scale_slider.setValue(10)  # Default 1.0
+        self.font_scale_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.font_scale_slider.setTickInterval(5)  # Tick every 0.5
+        self.font_scale_slider.setMinimumWidth(200)
+        self.font_scale_slider.valueChanged.connect(self._onFontSliderChanged)
+        font_scale_layout.addWidget(self.font_scale_slider)
+        
+        font_scale_info = QLabel("(Multiplies all font size values)")
+        font_scale_info.setStyleSheet(PluginConstants.get_style('color_label'))
+        font_scale_layout.addWidget(font_scale_info)
+        
+        font_scale_layout.addStretch()
+        layout.addWidget(font_scale_frame)
+        
         # Main scroll area for all fonts
         scroll_area = QScrollArea()
         scroll_widget = QWidget()
@@ -419,6 +450,7 @@ class ThemeCreatorDialog(QDialog):
         
         self.font_controls = {}
         self.font_preview_labels = {}  # Store individual preview labels for each font
+        self._base_font_values = {}  # Store original font size values for scaling
         
         # Get font categories from configuration
         font_categories = self.config_loader.get_font_categories()
@@ -574,6 +606,7 @@ class ThemeCreatorDialog(QDialog):
         search_layout.addStretch()
         
         search_label = QLabel("Search Colors:")
+        search_label.setStyleSheet(PluginConstants.get_style('color_label'))
         search_layout.addWidget(search_label)
         
         self.colors_search = QLineEdit()
@@ -617,6 +650,7 @@ class ThemeCreatorDialog(QDialog):
                 # Color name label
                 label_widget = QLabel(f"{color_label}:")
                 label_widget.setMinimumWidth(200)
+                label_widget.setStyleSheet(PluginConstants.get_style('color_label'))
                 if color_description:
                     label_widget.setToolTip(color_description)
                 color_row.addWidget(label_widget)
@@ -691,6 +725,7 @@ class ThemeCreatorDialog(QDialog):
         scale_frame.setMinimumHeight(70)
         
         scale_label = QLabel("Scale Factor:")
+        scale_label.setStyleSheet(PluginConstants.get_style('color_label'))
         scale_layout.addWidget(scale_label)
         
         # Value display label
@@ -708,6 +743,7 @@ class ThemeCreatorDialog(QDialog):
         scale_layout.addWidget(self.scale_slider)
         
         scale_info = QLabel("(Multiplies all size values)")
+        scale_info.setStyleSheet(PluginConstants.get_style('color_label'))
         scale_layout.addWidget(scale_info)
         
         scale_layout.addStretch()
@@ -723,6 +759,7 @@ class ThemeCreatorDialog(QDialog):
         search_layout.addStretch()
         
         search_label = QLabel("Search Sizes:")
+        search_label.setStyleSheet(PluginConstants.get_style('color_label'))
         search_layout.addWidget(search_label)
         
         self.sizes_search = QLineEdit()
@@ -768,6 +805,7 @@ class ThemeCreatorDialog(QDialog):
                 # Size name label
                 label_widget = QLabel(f"{size_label}:")
                 label_widget.setMinimumWidth(200)
+                label_widget.setStyleSheet(PluginConstants.get_style('color_label'))
                 if size_description:
                     label_widget.setToolTip(size_description)
                 size_row.addWidget(label_widget)
@@ -778,6 +816,7 @@ class ThemeCreatorDialog(QDialog):
                 # Width controls
                 width_label = QLabel("Width:")
                 width_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                width_label.setStyleSheet(PluginConstants.get_style('color_label'))
                 size_row.addWidget(width_label)
                 
                 width_spin = QDoubleSpinBox()
@@ -799,6 +838,7 @@ class ThemeCreatorDialog(QDialog):
                 # Height controls
                 height_label = QLabel("Height:")
                 height_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                height_label.setStyleSheet(PluginConstants.get_style('color_label'))
                 size_row.addWidget(height_label)
                 
                 height_spin = QDoubleSpinBox()
@@ -862,6 +902,17 @@ class ThemeCreatorDialog(QDialog):
     
     def _loadThemeDataAsync(self):
         """Load theme data into controls asynchronously."""
+        # Reset font scale factor to 1.0 when loading a theme
+        if hasattr(self, 'font_scale_slider'):
+            self.font_scale_slider.blockSignals(True)
+            self.font_scale_slider.setValue(10)  # 1.0 scale factor
+            self.font_scale_value_label.setText("1.0")
+            self.font_scale_slider.blockSignals(False)
+        
+        # Clear font base values before reloading to ensure clean state
+        if hasattr(self, '_base_font_values'):
+            self._base_font_values.clear()
+        
         # Load fonts - only load fonts that have corresponding controls
         fonts_data = self.theme_data.get("fonts", {})
         for font_key, font_data in fonts_data.items():
@@ -877,7 +928,12 @@ class ThemeCreatorDialog(QDialog):
                 
                 if f"{font_key}_size" in self.font_controls:
                     size_spin = self.font_controls[f"{font_key}_size"]
-                    size_spin.setValue(font_data.get("size", 1.0))
+                    size = font_data.get("size", 1.0)
+                    size_spin.setValue(size)
+                    
+                    # Store base font size values (these are the original unscaled values)
+                    if hasattr(self, '_base_font_values'):
+                        self._base_font_values[font_key] = size
                 
                 if f"{font_key}_weight" in self.font_controls:
                     weight_combo = self.font_controls[f"{font_key}_weight"]
@@ -1057,6 +1113,11 @@ class ThemeCreatorDialog(QDialog):
             font_data["family"] = family
         if size is not None:
             font_data["size"] = size
+            # Store base font size value (divide by current scale to get original)
+            scale_factor = getattr(self, 'font_scale_slider', None)
+            current_scale = (scale_factor.value() / 10.0) if scale_factor else 1.0
+            if hasattr(self, '_base_font_values'):
+                self._base_font_values[font_key] = size / current_scale
         if weight is not None:
             font_data["weight"] = weight
         if italic is not None:
@@ -1167,6 +1228,46 @@ class ThemeCreatorDialog(QDialog):
         # Re-enable signals
         for control in self.size_controls.values():
             control.blockSignals(False)
+    
+    def _onFontSliderChanged(self, value):
+        """Handle font slider value changes and convert to scale factor."""
+        scale_factor = value / 10.0  # Convert slider value (1-50) to scale (0.1-5.0)
+        self.font_scale_value_label.setText(f"{scale_factor:.1f}")
+        self._onFontScaleFactorChanged(scale_factor)
+    
+    def _onFontScaleFactorChanged(self, scale_factor):
+        """Handle font scale factor changes by updating all font size controls."""
+        if not hasattr(self, 'font_controls') or not hasattr(self, '_base_font_values'):
+            return
+        
+        # Temporarily disconnect signals to avoid infinite loops
+        for control_name, control in self.font_controls.items():
+            if control_name.endswith('_size'):
+                control.blockSignals(True)
+        
+        # Update all font size controls with scaled values
+        for font_key, base_size in self._base_font_values.items():
+            scaled_size = base_size * scale_factor
+            
+            # Update UI control
+            if f"{font_key}_size" in self.font_controls:
+                self.font_controls[f"{font_key}_size"].setValue(scaled_size)
+            
+            # Update theme data
+            if "fonts" not in self.theme_data:
+                self.theme_data["fonts"] = {}
+            if font_key not in self.theme_data["fonts"]:
+                self.theme_data["fonts"][font_key] = {"size": 1.0, "weight": 400, "family": "Noto Sans"}
+            self.theme_data["fonts"][font_key]["size"] = scaled_size
+            
+            # Update individual preview if it exists
+            if font_key in self.theme_data["fonts"]:
+                self._updateSingleFontPreview(font_key, self.theme_data["fonts"][font_key])
+        
+        # Re-enable signals
+        for control_name, control in self.font_controls.items():
+            if control_name.endswith('_size'):
+                control.blockSignals(False)
     
     def _exportTheme(self):
         """Export the current theme to Cura's themes directory."""
