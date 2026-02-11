@@ -570,6 +570,13 @@ class ThemeCreatorDialog(QDialog):
         search_layout = QHBoxLayout(search_frame)
         search_frame.setMinimumHeight(50)
         
+        # Add Reset Colors button on the left
+        reset_colors_button = QPushButton("Reset Colors")
+        reset_colors_button.setStyleSheet(PluginConstants.get_style('button'))
+        reset_colors_button.clicked.connect(self._resetColors)
+        reset_colors_button.setFixedWidth(120)
+        search_layout.addWidget(reset_colors_button)
+        
         # Add stretch to push search elements to the right
         search_layout.addStretch()
         
@@ -652,6 +659,25 @@ class ThemeCreatorDialog(QDialog):
         scroll_area.setWidgetResizable(True)
         scroll_area.setStyleSheet(PluginConstants.get_style('scroll_area'))
         layout.addWidget(scroll_area)
+    
+    def _resetColors(self):
+        """Reset all colors to their default values without changing other inputs."""
+        try:
+            # Get default colors from ThemeDataManager
+            theme_manager = ThemeDataManager()
+            default_theme = theme_manager.default_theme_structure
+            
+            # Replace only the color sections in theme data
+            self.theme_data["base_colors"] = default_theme.get("base_colors", {})
+            self.theme_data["colors"] = default_theme.get("colors", {})
+
+            self._loadColorsToUI()
+
+            QMessageBox.information(self, "Success", "All colors have been reset to their default values.")
+            
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Failed to reset colors:\n{str(e)}")
+            Logger.logException("e", f"Error resetting colors: {str(e)}")
     
     def _filterColors(self, search_text):
         """Filter colors based on search text."""
@@ -860,6 +886,38 @@ class ThemeCreatorDialog(QDialog):
             # Show/hide the entire group based on whether it has visible items
             group.setVisible(visible_items > 0)
     
+    def _loadColorsToUI(self):
+        """Load colors from theme_data into UI controls."""
+        base_colors = self.theme_data.get("base_colors", {})
+        colors = self.theme_data.get("colors", {})
+        
+        # Load base colors first
+        for color_key, color_value in base_colors.items():
+            if color_key in self.color_controls:
+                if isinstance(color_value, list) and len(color_value) >= 3:
+                    color = color_value[:4]  # Ensure max 4 values (RGBA)
+                    if len(color) == 3:
+                        color.append(255)  # Add alpha if missing
+                    self.color_controls[color_key].setColor(color)
+        
+        # Load regular colors
+        for color_key, color_value in colors.items():
+            if color_key in self.color_controls:
+                if isinstance(color_value, list) and len(color_value) >= 3:
+                    color = color_value[:4]  # Ensure max 4 values (RGBA)
+                    if len(color) == 3:
+                        color.append(255)  # Add alpha if missing
+                    self.color_controls[color_key].setColor(color)
+                elif isinstance(color_value, str):
+                    # String reference to base color
+                    if color_value in base_colors:
+                        base_color = base_colors[color_value]
+                        if isinstance(base_color, list) and len(base_color) >= 3:
+                            color = base_color[:4]
+                            if len(color) == 3:
+                                color.append(255)
+                            self.color_controls[color_key].setColor(color)
+    
     def _loadThemeDataAsync(self):
         """Load theme data into controls asynchronously."""
         # Load fonts - only load fonts that have corresponding controls
@@ -895,36 +953,7 @@ class ThemeCreatorDialog(QDialog):
                     italic = font_data.get("italic", False)
                     self._updateSingleFontPreview(font_key, font_data)
         
-        # Load colors - only load colors that have corresponding controls
-        base_colors = self.theme_data.get("base_colors", {})
-        colors = self.theme_data.get("colors", {})
-        
-        # Load base colors first
-        for color_key, color_value in base_colors.items():
-            if color_key in self.color_controls:
-                if isinstance(color_value, list) and len(color_value) >= 3:
-                    color = color_value[:4]  # Ensure max 4 values (RGBA)
-                    if len(color) == 3:
-                        color.append(255)  # Add alpha if missing
-                    self.color_controls[color_key].setColor(color)
-        
-        # Load regular colors
-        for color_key, color_value in colors.items():
-            if color_key in self.color_controls:
-                if isinstance(color_value, list) and len(color_value) >= 3:
-                    color = color_value[:4]  # Ensure max 4 values (RGBA)
-                    if len(color) == 3:
-                        color.append(255)  # Add alpha if missing
-                    self.color_controls[color_key].setColor(color)
-                elif isinstance(color_value, str):
-                    # String reference to base color
-                    if color_value in base_colors:
-                        base_color = base_colors[color_value]
-                        if isinstance(base_color, list) and len(base_color) >= 3:
-                            color = base_color[:4]
-                            if len(color) == 3:
-                                color.append(255)
-                            self.color_controls[color_key].setColor(color)
+        self._loadColorsToUI()
         
         # Load sizes - only load sizes that have corresponding controls
         sizes_data = self.theme_data.get("sizes", {})
