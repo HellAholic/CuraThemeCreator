@@ -33,7 +33,7 @@ class ThemeCreator(Extension):
         self.setMenuName(i18nCatalog("cura").i18nc("@item:inmenu", "Theme Creator"))
         self.addMenuItem(i18nCatalog("cura").i18nc("@item:inmenu", "Create Theme"), self.showDialog)
         
-        Logger.log("i", "Theme Creator extension loaded")
+        Logger.info("Theme Creator extension loaded")
     
     def showDialog(self):
         """Show the theme creator dialog."""
@@ -41,4 +41,4 @@ class ThemeCreator(Extension):
             self._dialog = ThemeCreatorDialog()
         
         self._dialog.show()
-        Logger.log("i", "Theme Creator dialog opened")
+        Logger.info("Theme Creator dialog opened")
