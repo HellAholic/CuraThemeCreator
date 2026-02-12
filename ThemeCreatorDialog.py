@@ -16,7 +16,7 @@
 
 import os
 import json
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Optional
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
                              QLabel, QPushButton, QLineEdit, QDoubleSpinBox,
                              QGroupBox, QGridLayout, QScrollArea, QWidget, QFrame,
@@ -29,6 +29,11 @@ from UM.Logger import Logger
 from .ThemeDataManager import ThemeDataManager
 from .ThemeConfigLoader import ThemeConfigLoader
 from .PluginConstants import PluginConstants
+from UM.Application import Application
+from UM.Preferences import Preferences
+from UM.Resources import Resources
+
+
 
 class LoadingWidget(QWidget):
     """Loading widget with progress indicator."""
@@ -249,7 +254,7 @@ class ThemeCreatorDialog(QDialog):
         try:
             self.config_loader = ThemeConfigLoader()
         except (FileNotFoundError, ValueError) as e:
-            Logger.log("e", f"Failed to load theme configuration: {str(e)}")
+            Logger.error(f"Failed to load theme configuration: {str(e)}")
             QMessageBox.critical(self, "Configuration Error", 
                                f"Failed to load theme configuration: {str(e)}\n\nUsing minimal defaults.")
             # Continue with a minimal configuration instead of stopping
@@ -277,7 +282,7 @@ class ThemeCreatorDialog(QDialog):
         # Start async loading process
         self._startAsyncLoading()
         
-        Logger.log("i", "Theme Creator dialog initialized")
+        Logger.info("Theme Creator dialog initialized")
     
     def _setupBasicUI(self):
         """Setup the basic UI structure without heavy content."""
@@ -316,12 +321,25 @@ class ThemeCreatorDialog(QDialog):
         self.load_button.clicked.connect(self._loadTheme)
         self.load_button.setEnabled(False)  # Disable until loaded
         button_layout.addWidget(self.load_button)
+
+        # Left side buttons (Load and Export)
+        self.load_active_button = QPushButton("Load Active Theme")
+        self.load_active_button.setStyleSheet(PluginConstants.get_style('button'))
+        self.load_active_button.clicked.connect(self._loadActiveTheme)
+        self.load_active_button.setEnabled(False)  # Disable until loaded
+        button_layout.addWidget(self.load_active_button)
         
         self.export_button = QPushButton("Export Theme")
         self.export_button.setStyleSheet(PluginConstants.get_style('button'))
         self.export_button.clicked.connect(self._exportTheme)
         self.export_button.setEnabled(False)  # Disable until loaded
         button_layout.addWidget(self.export_button)
+
+        self.export_activate_button = QPushButton("Export && Activate")
+        self.export_activate_button.setStyleSheet(PluginConstants.get_style('button'))
+        self.export_activate_button.clicked.connect(self._setActiveExport)
+        self.export_activate_button.setEnabled(False)  # Disable until loaded
+        button_layout.addWidget(self.export_activate_button)
         
         # Add stretch to push Close button to the right
         button_layout.addStretch()
@@ -373,7 +391,7 @@ class ThemeCreatorDialog(QDialog):
             
         except Exception as e:
             # Handle errors gracefully
-            Logger.log("e", f"Error during async loading task '{task_name}': {str(e)}")
+            Logger.error(f"Error during async loading task '{task_name}': {str(e)}")
             QMessageBox.warning(self, "Loading Error", 
                               f"Error loading {task_name}: {str(e)}")
             self._finishLoading()
@@ -404,8 +422,10 @@ class ThemeCreatorDialog(QDialog):
         # Enable export and load buttons
         self.export_button.setEnabled(True)
         self.load_button.setEnabled(True)
+        self.load_active_button.setEnabled(True)
+        self.export_activate_button.setEnabled(True)
         
-        Logger.log("i", "Theme Creator UI loading completed")
+        Logger.info("Theme Creator UI loading completed")
     
     def _createFontsTabAsync(self):
         """Create the fonts configuration tab asynchronously."""
@@ -1050,18 +1070,19 @@ class ThemeCreatorDialog(QDialog):
         theme_manager = ThemeDataManager()
         return theme_manager.createNewTheme("Custom Theme")
     
-    def _loadTheme(self):
+    def _loadTheme(self, file_path=None):
         """Load an existing theme from disk."""
         # Prevent loading while interface is still being built
         if not self.load_button.isEnabled():
             return
         
         # Open file dialog to select theme.json file
-        file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Load Theme File",
-            "",
-            "Theme Files (*.json);;All Files (*)"
+        if file_path is None:
+            file_path, _ = QFileDialog.getOpenFileName(
+                self,
+                "Load Theme File",
+                "",
+                "Theme Files (*.json);;All Files (*)"
         )
         
         if not file_path:
@@ -1092,7 +1113,6 @@ class ThemeCreatorDialog(QDialog):
                 self.theme_name_edit.setText(theme_name)
             else:
                 # Extract name from filename
-                import os
                 theme_name = os.path.splitext(os.path.basename(file_path))[0]
                 self.theme_name_edit.setText(theme_name)
             
@@ -1298,7 +1318,7 @@ class ThemeCreatorDialog(QDialog):
             if control_name.endswith('_size'):
                 control.blockSignals(False)
     
-    def _exportTheme(self):
+    def _exportTheme(self, show_message=True) -> Optional[str]:
         """Export the current theme to Cura's themes directory."""
         theme_name = self.theme_name_edit.text().strip()
         if not theme_name:
@@ -1310,13 +1330,11 @@ class ThemeCreatorDialog(QDialog):
             self.theme_data["metadata"] = {}
         self.theme_data["metadata"]["name"] = theme_name
         
-        try:
-            from UM.Resources import Resources
-            
+        try:            
             # Get Cura's data storage path and add themes subdirectory
             user_data_path = Resources.getDataStoragePath()
             if not user_data_path:
-                Logger.log("e", "Could not determine Cura's data storage directory")
+                Logger.error("Could not determine Cura's data storage directory")
                 QMessageBox.critical(self, "Error", "Could not determine Cura's data storage directory")
                 return
             themes_dir = os.path.join(user_data_path, "themes")
@@ -1341,14 +1359,44 @@ class ThemeCreatorDialog(QDialog):
             with open(theme_file, 'w', encoding='utf-8') as f:
                 json.dump(self.theme_data, f, indent=4, ensure_ascii=False)
             
-            QMessageBox.information(self, "Success", 
-                                  f"Theme '{theme_name}' exported successfully!\n\n" +
-                                  f"Location: {theme_dir}\n\n" +
-                                  "Open preferences and select the new theme.\n"
-                                  "Restart Cura for the theme to be applied.")
-            
+            if show_message:
+                QMessageBox.information(self, "Success", 
+                                      f"Theme '{theme_name}' exported successfully!\n\n" +
+                                      f"Location: {theme_dir}\n\n" +
+                                      "Open preferences and select the new theme.\n"
+                                      "Restart Cura for the theme to be applied.")
+            return sanitized_name
         except ImportError:
             QMessageBox.critical(self, "Error", 
                                "Could not access Cura's Resources API. This plugin must be run within Cura.")
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to export theme: {str(e)}")
+
+    def _setActiveExport(self):
+        """Export the theme and set it as active in Cura's preferences."""
+        sanitized_name = self._exportTheme(show_message=False)
+        if not sanitized_name:
+            QMessageBox.critical(self, "Error", f"Failed to export and set theme.")
+            return
+        cura_app = Application.getInstance()
+        preferences = cura_app.getPreferences()
+        preferences.setValue("general/theme", sanitized_name)
+        QMessageBox.information(self, "Success",
+                                f"Theme exported and set as active successfully! Restart Cura for the theme to be applied.")
+
+    def _loadActiveTheme(self):
+        """Load the currently active theme from Cura's preferences."""
+        cura_app = Application.getInstance()
+        preferences = cura_app.getPreferences()
+        active_theme_name = preferences.getValue("general/theme")
+        if not active_theme_name:
+            QMessageBox.warning(self, "Warning", "No active theme found in preferences.")
+            return
+        themes_dir = os.path.join(Resources.getDataStoragePath(), "themes")
+        theme_dir = os.path.join(themes_dir, active_theme_name)
+        if not os.path.exists(theme_dir):
+            QMessageBox.warning(self, "Warning", "Active theme directory not found. Plugin cannot load default themes.")
+            return
+        theme_file = os.path.join(theme_dir, "theme.json")
+        self._loadTheme(theme_file)
+        return
