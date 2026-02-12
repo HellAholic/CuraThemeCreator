@@ -16,7 +16,7 @@
 
 import os
 import json
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Optional
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
                              QLabel, QPushButton, QLineEdit, QDoubleSpinBox,
                              QGroupBox, QGridLayout, QScrollArea, QWidget, QFrame,
@@ -29,6 +29,11 @@ from UM.Logger import Logger
 from .ThemeDataManager import ThemeDataManager
 from .ThemeConfigLoader import ThemeConfigLoader
 from .PluginConstants import PluginConstants
+from UM.Application import Application
+from UM.Preferences import Preferences
+from UM.Resources import Resources
+
+
 
 class LoadingWidget(QWidget):
     """Loading widget with progress indicator."""
@@ -249,7 +254,7 @@ class ThemeCreatorDialog(QDialog):
         try:
             self.config_loader = ThemeConfigLoader()
         except (FileNotFoundError, ValueError) as e:
-            Logger.log("e", f"Failed to load theme configuration: {str(e)}")
+            Logger.error(f"Failed to load theme configuration: {str(e)}")
             QMessageBox.critical(self, "Configuration Error", 
                                f"Failed to load theme configuration: {str(e)}\n\nUsing minimal defaults.")
             # Continue with a minimal configuration instead of stopping
@@ -277,7 +282,7 @@ class ThemeCreatorDialog(QDialog):
         # Start async loading process
         self._startAsyncLoading()
         
-        Logger.log("i", "Theme Creator dialog initialized")
+        Logger.info("Theme Creator dialog initialized")
     
     def _setupBasicUI(self):
         """Setup the basic UI structure without heavy content."""
@@ -316,12 +321,25 @@ class ThemeCreatorDialog(QDialog):
         self.load_button.clicked.connect(self._loadTheme)
         self.load_button.setEnabled(False)  # Disable until loaded
         button_layout.addWidget(self.load_button)
+
+        # Left side buttons (Load and Export)
+        self.load_active_button = QPushButton("Load Active Theme")
+        self.load_active_button.setStyleSheet(PluginConstants.get_style('button'))
+        self.load_active_button.clicked.connect(self._loadActiveTheme)
+        self.load_active_button.setEnabled(False)  # Disable until loaded
+        button_layout.addWidget(self.load_active_button)
         
         self.export_button = QPushButton("Export Theme")
         self.export_button.setStyleSheet(PluginConstants.get_style('button'))
         self.export_button.clicked.connect(self._exportTheme)
         self.export_button.setEnabled(False)  # Disable until loaded
         button_layout.addWidget(self.export_button)
+
+        self.export_activate_button = QPushButton("Export && Activate")
+        self.export_activate_button.setStyleSheet(PluginConstants.get_style('button'))
+        self.export_activate_button.clicked.connect(self._setActiveExport)
+        self.export_activate_button.setEnabled(False)  # Disable until loaded
+        button_layout.addWidget(self.export_activate_button)
         
         # Add stretch to push Close button to the right
         button_layout.addStretch()
@@ -373,7 +391,7 @@ class ThemeCreatorDialog(QDialog):
             
         except Exception as e:
             # Handle errors gracefully
-            Logger.log("e", f"Error during async loading task '{task_name}': {str(e)}")
+            Logger.error(f"Error during async loading task '{task_name}': {str(e)}")
             QMessageBox.warning(self, "Loading Error", 
                               f"Error loading {task_name}: {str(e)}")
             self._finishLoading()
@@ -404,13 +422,46 @@ class ThemeCreatorDialog(QDialog):
         # Enable export and load buttons
         self.export_button.setEnabled(True)
         self.load_button.setEnabled(True)
+        self.load_active_button.setEnabled(True)
+        self.export_activate_button.setEnabled(True)
         
-        Logger.log("i", "Theme Creator UI loading completed")
+        Logger.info("Theme Creator UI loading completed")
     
     def _createFontsTabAsync(self):
         """Create the fonts configuration tab asynchronously."""
         self.fonts_widget = QWidget()
         layout = QVBoxLayout(self.fonts_widget)
+        
+        # Add font scale factor slider
+        font_scale_frame = QFrame()
+        font_scale_frame.setStyleSheet(PluginConstants.get_style('group_box'))
+        font_scale_layout = QHBoxLayout(font_scale_frame)
+        font_scale_frame.setMinimumHeight(70)
+        
+        font_scale_label = QLabel("Font Scale Factor:")
+        font_scale_label.setStyleSheet(PluginConstants.get_style('color_label'))
+        font_scale_layout.addWidget(font_scale_label)
+        
+        # Value display label
+        self.font_scale_value_label = QLabel("1.0")
+        font_scale_layout.addWidget(self.font_scale_value_label)
+        
+        # Slider control
+        self.font_scale_slider = QSlider(Qt.Orientation.Horizontal)
+        self.font_scale_slider.setRange(1, 50)  # 0.1 to 5.0 in steps of 0.1
+        self.font_scale_slider.setValue(10)  # Default 1.0
+        self.font_scale_slider.setTickPosition(QSlider.TickPosition.TicksBelow)
+        self.font_scale_slider.setTickInterval(5)  # Tick every 0.5
+        self.font_scale_slider.setMinimumWidth(200)
+        self.font_scale_slider.valueChanged.connect(self._onFontSliderChanged)
+        font_scale_layout.addWidget(self.font_scale_slider)
+        
+        font_scale_info = QLabel("(Multiplies all font size values)")
+        font_scale_info.setStyleSheet(PluginConstants.get_style('color_label'))
+        font_scale_layout.addWidget(font_scale_info)
+        
+        font_scale_layout.addStretch()
+        layout.addWidget(font_scale_frame)
         
         # Main scroll area for all fonts
         scroll_area = QScrollArea()
@@ -419,6 +470,7 @@ class ThemeCreatorDialog(QDialog):
         
         self.font_controls = {}
         self.font_preview_labels = {}  # Store individual preview labels for each font
+        self._base_font_values = {}  # Store original font size values for scaling
         
         # Get font categories from configuration
         font_categories = self.config_loader.get_font_categories()
@@ -581,6 +633,7 @@ class ThemeCreatorDialog(QDialog):
         search_layout.addStretch()
         
         search_label = QLabel("Search Colors:")
+        search_label.setStyleSheet(PluginConstants.get_style('color_label'))
         search_layout.addWidget(search_label)
         
         self.colors_search = QLineEdit()
@@ -624,6 +677,7 @@ class ThemeCreatorDialog(QDialog):
                 # Color name label
                 label_widget = QLabel(f"{color_label}:")
                 label_widget.setMinimumWidth(200)
+                label_widget.setStyleSheet(PluginConstants.get_style('color_label'))
                 if color_description:
                     label_widget.setToolTip(color_description)
                 color_row.addWidget(label_widget)
@@ -717,6 +771,7 @@ class ThemeCreatorDialog(QDialog):
         scale_frame.setMinimumHeight(70)
         
         scale_label = QLabel("Scale Factor:")
+        scale_label.setStyleSheet(PluginConstants.get_style('color_label'))
         scale_layout.addWidget(scale_label)
         
         # Value display label
@@ -734,6 +789,7 @@ class ThemeCreatorDialog(QDialog):
         scale_layout.addWidget(self.scale_slider)
         
         scale_info = QLabel("(Multiplies all size values)")
+        scale_info.setStyleSheet(PluginConstants.get_style('color_label'))
         scale_layout.addWidget(scale_info)
         
         scale_layout.addStretch()
@@ -749,6 +805,7 @@ class ThemeCreatorDialog(QDialog):
         search_layout.addStretch()
         
         search_label = QLabel("Search Sizes:")
+        search_label.setStyleSheet(PluginConstants.get_style('color_label'))
         search_layout.addWidget(search_label)
         
         self.sizes_search = QLineEdit()
@@ -794,6 +851,7 @@ class ThemeCreatorDialog(QDialog):
                 # Size name label
                 label_widget = QLabel(f"{size_label}:")
                 label_widget.setMinimumWidth(200)
+                label_widget.setStyleSheet(PluginConstants.get_style('color_label'))
                 if size_description:
                     label_widget.setToolTip(size_description)
                 size_row.addWidget(label_widget)
@@ -804,6 +862,7 @@ class ThemeCreatorDialog(QDialog):
                 # Width controls
                 width_label = QLabel("Width:")
                 width_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                width_label.setStyleSheet(PluginConstants.get_style('color_label'))
                 size_row.addWidget(width_label)
                 
                 width_spin = QDoubleSpinBox()
@@ -825,6 +884,7 @@ class ThemeCreatorDialog(QDialog):
                 # Height controls
                 height_label = QLabel("Height:")
                 height_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                height_label.setStyleSheet(PluginConstants.get_style('color_label'))
                 size_row.addWidget(height_label)
                 
                 height_spin = QDoubleSpinBox()
@@ -920,6 +980,17 @@ class ThemeCreatorDialog(QDialog):
     
     def _loadThemeDataAsync(self):
         """Load theme data into controls asynchronously."""
+        # Reset font scale factor to 1.0 when loading a theme
+        if hasattr(self, 'font_scale_slider'):
+            self.font_scale_slider.blockSignals(True)
+            self.font_scale_slider.setValue(10)  # 1.0 scale factor
+            self.font_scale_value_label.setText("1.0")
+            self.font_scale_slider.blockSignals(False)
+        
+        # Clear font base values before reloading to ensure clean state
+        if hasattr(self, '_base_font_values'):
+            self._base_font_values.clear()
+        
         # Load fonts - only load fonts that have corresponding controls
         fonts_data = self.theme_data.get("fonts", {})
         for font_key, font_data in fonts_data.items():
@@ -935,7 +1006,12 @@ class ThemeCreatorDialog(QDialog):
                 
                 if f"{font_key}_size" in self.font_controls:
                     size_spin = self.font_controls[f"{font_key}_size"]
-                    size_spin.setValue(font_data.get("size", 1.0))
+                    size = font_data.get("size", 1.0)
+                    size_spin.setValue(size)
+                    
+                    # Store base font size values (these are the original unscaled values)
+                    if hasattr(self, '_base_font_values'):
+                        self._base_font_values[font_key] = size
                 
                 if f"{font_key}_weight" in self.font_controls:
                     weight_combo = self.font_controls[f"{font_key}_weight"]
@@ -994,18 +1070,19 @@ class ThemeCreatorDialog(QDialog):
         theme_manager = ThemeDataManager()
         return theme_manager.createNewTheme("Custom Theme")
     
-    def _loadTheme(self):
+    def _loadTheme(self, file_path=None):
         """Load an existing theme from disk."""
         # Prevent loading while interface is still being built
         if not self.load_button.isEnabled():
             return
         
         # Open file dialog to select theme.json file
-        file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Load Theme File",
-            "",
-            "Theme Files (*.json);;All Files (*)"
+        if file_path is None:
+            file_path, _ = QFileDialog.getOpenFileName(
+                self,
+                "Load Theme File",
+                "",
+                "Theme Files (*.json);;All Files (*)"
         )
         
         if not file_path:
@@ -1036,7 +1113,6 @@ class ThemeCreatorDialog(QDialog):
                 self.theme_name_edit.setText(theme_name)
             else:
                 # Extract name from filename
-                import os
                 theme_name = os.path.splitext(os.path.basename(file_path))[0]
                 self.theme_name_edit.setText(theme_name)
             
@@ -1086,6 +1162,11 @@ class ThemeCreatorDialog(QDialog):
             font_data["family"] = family
         if size is not None:
             font_data["size"] = size
+            # Store base font size value (divide by current scale to get original)
+            scale_factor = getattr(self, 'font_scale_slider', None)
+            current_scale = (scale_factor.value() / 10.0) if scale_factor else 1.0
+            if hasattr(self, '_base_font_values'):
+                self._base_font_values[font_key] = size / current_scale
         if weight is not None:
             font_data["weight"] = weight
         if italic is not None:
@@ -1197,7 +1278,47 @@ class ThemeCreatorDialog(QDialog):
         for control in self.size_controls.values():
             control.blockSignals(False)
     
-    def _exportTheme(self):
+    def _onFontSliderChanged(self, value):
+        """Handle font slider value changes and convert to scale factor."""
+        scale_factor = value / 10.0  # Convert slider value (1-50) to scale (0.1-5.0)
+        self.font_scale_value_label.setText(f"{scale_factor:.1f}")
+        self._onFontScaleFactorChanged(scale_factor)
+    
+    def _onFontScaleFactorChanged(self, scale_factor):
+        """Handle font scale factor changes by updating all font size controls."""
+        if not hasattr(self, 'font_controls') or not hasattr(self, '_base_font_values'):
+            return
+        
+        # Temporarily disconnect signals to avoid infinite loops
+        for control_name, control in self.font_controls.items():
+            if control_name.endswith('_size'):
+                control.blockSignals(True)
+        
+        # Update all font size controls with scaled values
+        for font_key, base_size in self._base_font_values.items():
+            scaled_size = base_size * scale_factor
+            
+            # Update UI control
+            if f"{font_key}_size" in self.font_controls:
+                self.font_controls[f"{font_key}_size"].setValue(scaled_size)
+            
+            # Update theme data
+            if "fonts" not in self.theme_data:
+                self.theme_data["fonts"] = {}
+            if font_key not in self.theme_data["fonts"]:
+                self.theme_data["fonts"][font_key] = {"size": 1.0, "weight": 400, "family": "Noto Sans"}
+            self.theme_data["fonts"][font_key]["size"] = scaled_size
+            
+            # Update individual preview if it exists
+            if font_key in self.theme_data["fonts"]:
+                self._updateSingleFontPreview(font_key, self.theme_data["fonts"][font_key])
+        
+        # Re-enable signals
+        for control_name, control in self.font_controls.items():
+            if control_name.endswith('_size'):
+                control.blockSignals(False)
+    
+    def _exportTheme(self, show_message=True) -> Optional[str]:
         """Export the current theme to Cura's themes directory."""
         theme_name = self.theme_name_edit.text().strip()
         if not theme_name:
@@ -1209,13 +1330,11 @@ class ThemeCreatorDialog(QDialog):
             self.theme_data["metadata"] = {}
         self.theme_data["metadata"]["name"] = theme_name
         
-        try:
-            from UM.Resources import Resources
-            
+        try:            
             # Get Cura's data storage path and add themes subdirectory
             user_data_path = Resources.getDataStoragePath()
             if not user_data_path:
-                Logger.log("e", "Could not determine Cura's data storage directory")
+                Logger.error("Could not determine Cura's data storage directory")
                 QMessageBox.critical(self, "Error", "Could not determine Cura's data storage directory")
                 return
             themes_dir = os.path.join(user_data_path, "themes")
@@ -1240,14 +1359,44 @@ class ThemeCreatorDialog(QDialog):
             with open(theme_file, 'w', encoding='utf-8') as f:
                 json.dump(self.theme_data, f, indent=4, ensure_ascii=False)
             
-            QMessageBox.information(self, "Success", 
-                                  f"Theme '{theme_name}' exported successfully!\n\n" +
-                                  f"Location: {theme_dir}\n\n" +
-                                  "Open preferences and select the new theme.\n"
-                                  "Restart Cura for the theme to be applied.")
-            
+            if show_message:
+                QMessageBox.information(self, "Success", 
+                                      f"Theme '{theme_name}' exported successfully!\n\n" +
+                                      f"Location: {theme_dir}\n\n" +
+                                      "Open preferences and select the new theme.\n"
+                                      "Restart Cura for the theme to be applied.")
+            return sanitized_name
         except ImportError:
             QMessageBox.critical(self, "Error", 
                                "Could not access Cura's Resources API. This plugin must be run within Cura.")
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to export theme: {str(e)}")
+
+    def _setActiveExport(self):
+        """Export the theme and set it as active in Cura's preferences."""
+        sanitized_name = self._exportTheme(show_message=False)
+        if not sanitized_name:
+            QMessageBox.critical(self, "Error", f"Failed to export and set theme.")
+            return
+        cura_app = Application.getInstance()
+        preferences = cura_app.getPreferences()
+        preferences.setValue("general/theme", sanitized_name)
+        QMessageBox.information(self, "Success",
+                                f"Theme exported and set as active successfully! Restart Cura for the theme to be applied.")
+
+    def _loadActiveTheme(self):
+        """Load the currently active theme from Cura's preferences."""
+        cura_app = Application.getInstance()
+        preferences = cura_app.getPreferences()
+        active_theme_name = preferences.getValue("general/theme")
+        if not active_theme_name:
+            QMessageBox.warning(self, "Warning", "No active theme found in preferences.")
+            return
+        themes_dir = os.path.join(Resources.getDataStoragePath(), "themes")
+        theme_dir = os.path.join(themes_dir, active_theme_name)
+        if not os.path.exists(theme_dir):
+            QMessageBox.warning(self, "Warning", "Active theme directory not found. Plugin cannot load default themes.")
+            return
+        theme_file = os.path.join(theme_dir, "theme.json")
+        self._loadTheme(theme_file)
+        return
